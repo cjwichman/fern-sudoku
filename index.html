@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fern Sudoku">
+<meta name="theme-color" content="#edf2e3">
+<title>Fern Sudoku</title>
+<meta name="claude:search" content="Fern Sudoku is an ad-free sudoku game in soft green tones. Pick a style (classic, jigsaw with irregular regions, diagonal, or a 6x6 mini) and a difficulty, then fill the grid with notes, undo, hints, a timer, and a local leaderboard of best times. A calm number puzzle for phone or desktop.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg1:#eef3e5; --bg2:#dde8d0; --card:#fbfcf6; --ink:#2c3a2b; --soft:#74866c;
+  --line:#cfdac2; --thick:#4b6048; --user:#2f7d57; --sel:#b6dbab; --peer:#e7f0dc;
+  --same:#cde5c1; --diag:#f1f5e6; --err:#c2573f; --accent:#5d9460; --accent-d:#4a7c50;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;
+  color:var(--ink);
+  font-family:ui-rounded,"SF Pro Rounded","Nunito","Avenir Next",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
+  touch-action:manipulation; overscroll-behavior:none;
+}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.hidden{display:none !important}
+.screen{
+  max-width:540px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;
+  padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+}
+
+/* ---------- Home ---------- */
+#home{justify-content:center;gap:22px;padding-left:22px;padding-right:22px}
+.brand{text-align:center}
+.brand svg{width:76px;height:76px}
+.brand h1{margin:6px 0 2px;font-size:34px;font-weight:700;letter-spacing:.5px;color:var(--thick)}
+.brand p{margin:0;color:var(--soft);font-size:15px}
+.group h2{margin:0 0 8px;font-size:13px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--soft)}
+.chips{display:grid;gap:8px}
+.chips.two{grid-template-columns:1fr 1fr}
+.chips.three{grid-template-columns:1fr 1fr 1fr}
+.chip{
+  background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:12px 10px;
+  text-align:center;transition:background .15s,border-color .15s;
+}
+.chip b{display:block;font-size:17px;font-weight:600}
+.chip small{display:block;color:var(--soft);font-size:12px;margin-top:2px}
+.chip.on{background:var(--same);border-color:var(--accent)}
+.btn{
+  display:block;width:100%;padding:15px;border-radius:16px;background:var(--accent);color:#fbfcf6;
+  font-size:19px;font-weight:600;box-shadow:0 3px 0 var(--accent-d);
+}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--accent-d)}
+.btn.ghost{background:var(--card);color:var(--thick);border:1.5px solid var(--line);box-shadow:none}
+.stack{display:grid;gap:10px}
+
+/* ---------- Game ---------- */
+#game{gap:10px}
+.top{display:flex;align-items:center;justify-content:space-between;height:40px}
+.top .title{font-size:19px;font-weight:700;color:var(--thick)}
+.icon{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;color:var(--thick)}
+.icon:active{background:var(--peer)}
+.icon svg{width:24px;height:24px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center}
+.stats div span{display:block;font-size:12px;color:var(--soft);letter-spacing:.4px}
+.stats div b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+#pauseBtn{display:inline-flex;align-items:center;gap:6px}
+#pauseBtn svg{width:14px;height:14px;color:var(--soft)}
+
+#boardWrap{
+  position:relative;width:min(100%,calc(100dvh - 318px));min-width:250px;margin:0 auto;aspect-ratio:1;
+  --cs:40px;
+}
+#board{
+  position:absolute;inset:0;display:grid;gap:1px;background:var(--line);
+  border:2.5px solid var(--thick);border-radius:8px;overflow:hidden;
+}
+.cell{
+  background:var(--card);display:flex;align-items:center;justify-content:center;position:relative;
+  min-width:0;min-height:0;overflow:hidden;font-size:calc(var(--cs)*.58);line-height:1;
+  font-variant-numeric:tabular-nums;transition:background .12s;
+}
+.cell.diag{background:var(--diag)}
+.cell.peer{background:var(--peer)}
+.cell.same{background:var(--same)}
+.cell.sel{background:var(--sel)}
+.cell.given{color:var(--ink);font-weight:500}
+.cell.user{color:var(--user);font-weight:600}
+.cell.err{color:var(--err);font-weight:600}
+.notes{position:absolute;inset:1px;display:grid;grid-template-columns:repeat(3,1fr);
+  font-size:calc(var(--cs)*.25);color:var(--soft);font-weight:500}
+.notes i{font-style:normal;display:grid;place-items:center}
+.notes i.hit{color:var(--user);font-weight:800}
+#lines{position:absolute;inset:2.5px;width:calc(100% - 5px);height:calc(100% - 5px);pointer-events:none}
+#lines path{stroke:var(--thick);stroke-width:.055;stroke-linecap:square;fill:none}
+#lines path.dg{stroke:var(--accent);stroke-width:.02;opacity:.35}
+#paused{
+  position:absolute;inset:0;border-radius:8px;background:var(--bg2);border:2.5px solid var(--thick);
+  display:grid;place-items:center;text-align:center;color:var(--thick);font-size:20px;font-weight:600;
+}
+#paused small{display:block;font-size:13px;color:var(--soft);font-weight:500;margin-top:4px}
+@keyframes wash{0%{background:var(--card)}45%{background:var(--sel)}100%{background:var(--card)}}
+#board.win .cell{animation:wash .9s ease both}
+
+.actions{display:grid;grid-template-columns:repeat(4,1fr);margin-top:4px}
+.act{display:grid;justify-items:center;gap:3px;padding:6px 0;border-radius:12px;color:var(--soft);font-size:13px;position:relative}
+.act:active{background:var(--peer)}
+.act svg{width:26px;height:26px}
+.act em{
+  position:absolute;top:0;left:calc(50% + 6px);font-style:normal;font-size:10px;font-weight:700;
+  padding:2px 6px;border-radius:10px;background:var(--line);color:var(--soft);letter-spacing:.5px;
+}
+.act.on{color:var(--accent-d)}
+.act.on em{background:var(--accent);color:#fbfcf6}
+#pad{display:grid;gap:4px;margin-top:2px}
+.num{padding:8px 0 6px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);
+  font-size:26px;font-weight:500;color:var(--thick);line-height:1}
+.num small{display:block;font-size:10px;color:var(--soft);margin-top:4px;font-weight:500}
+.num:active{background:var(--same)}
+.num.done{opacity:.28}
+
+/* ---------- Overlays ---------- */
+#modal,#loading{
+  position:fixed;inset:0;background:rgba(60,78,58,.28);display:grid;place-items:center;padding:24px;z-index:10;
+}
+.sheet{background:var(--card);border-radius:20px;padding:24px 22px;width:100%;max-width:340px;text-align:center;
+  box-shadow:0 10px 30px rgba(50,70,50,.18)}
+.sheet h3{margin:0 0 6px;font-size:23px;color:var(--thick)}
+.sheet p{margin:0 0 18px;color:var(--soft);font-size:15px;line-height:1.4}
+.rows{margin:0 0 16px;text-align:left}
+.row{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:baseline;padding:9px 4px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .rk{color:var(--soft);font-weight:600}
+.row .tm{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.row .tm small{font-size:12px;color:var(--soft);font-weight:500;margin-left:8px}
+.row .dt{font-size:12px;color:var(--soft)}
+.row.new .tm{color:var(--user)}
+.empty{color:var(--soft);padding:18px 0;text-align:center;font-size:15px}
+#scores{gap:16px;padding-left:22px;padding-right:22px}
+#scores .top{margin-bottom:2px}
+#loading .sheet{color:var(--thick);font-size:17px;font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- Home -->
+<div id="home" class="screen">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 58C10 46 8 22 32 6c24 16 22 40 0 52z" fill="#5d9460"/>
+      <path d="M32 56V18M32 46l-9-8M32 46l9-8M32 36l-8-7M32 36l8-7M32 27l-5-5M32 27l5-5" stroke="#edf2e3" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    </svg>
+    <h1>Fern Sudoku</h1>
+    <p>No ads. No rush.</p>
+  </div>
+  <div class="group">
+    <h2>Style</h2>
+    <div class="chips two" id="variants">
+      <button class="chip" data-v="classic"><b>Classic</b><small>9×9 boxes</small></button>
+      <button class="chip" data-v="jigsaw"><b>Jigsaw</b><small>irregular regions</small></button>
+      <button class="chip" data-v="diagonal"><b>Diagonal</b><small>both diagonals count</small></button>
+      <button class="chip" data-v="mini"><b>Mini</b><small>6×6 quick game</small></button>
+    </div>
+  </div>
+  <div class="group">
+    <h2>Difficulty</h2>
+    <div class="chips three" id="diffs">
+      <button class="chip" data-d="easy"><b>Easy</b></button>
+      <button class="chip" data-d="medium"><b>Medium</b></button>
+      <button class="chip" data-d="hard"><b>Hard</b></button>
+    </div>
+  </div>
+  <div class="stack">
+    <button class="btn" id="newBtn">New game</button>
+    <button class="btn ghost hidden" id="contBtn">Continue</button>
+    <button class="btn ghost" id="scoresBtn">Best times</button>
+  </div>
+</div>
+
+<!-- Leaderboard -->
+<div id="scores" class="screen hidden">
+  <div class="top">
+    <button class="icon" id="scoresBack" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="title">Best times</div>
+    <span class="icon"></span>
+  </div>
+  <div class="chips two" id="lbVariants"></div>
+  <div class="chips three" id="lbDiffs"></div>
+  <div class="rows" id="lbRows"></div>
+</div>
+
+<!-- Game -->
+<div id="game" class="screen hidden">
+  <div class="top">
+    <button class="icon" id="backBtn" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="title" id="title"></div>
+    <button class="icon" id="againBtn" aria-label="New puzzle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+  <div class="stats">
+    <div><span>Difficulty</span><b id="sDiff"></b></div>
+    <div><span>Mistakes</span><b id="sMist"></b></div>
+    <div><span>Time</span><b><button id="pauseBtn"><span id="sTime" style="display:inline;font-size:17px;color:inherit"></span>
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button></b></div>
+  </div>
+  <div id="boardWrap">
+    <div id="board"></div>
+    <svg id="lines" preserveAspectRatio="none"></svg>
+    <div id="paused" class="hidden"><div>Paused<small>Tap to resume</small></div></div>
+  </div>
+  <div class="actions">
+    <button class="act" id="undoBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h10a6 6 0 010 12H8"/><path d="M8 5L4 9l4 4"/></svg>Undo
+    </button>
+    <button class="act" id="eraseBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 19l-5-5L13 4l7 7-8 8z"/><path d="M8 19h13"/></svg>Erase
+    </button>
+    <button class="act" id="notesBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19l-4 1z"/></svg>Notes<em id="notesTag">OFF</em>
+    </button>
+    <button class="act" id="hintBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17h6M10 21h4M8 14a6 6 0 118 0c-.7.7-1 1.5-1 3H9c0-1.5-.3-2.3-1-3z"/></svg>Hint
+    </button>
+  </div>
+  <div id="pad"></div>
+</div>
+
+<div id="loading" class="hidden"><div class="sheet">Growing a puzzle…</div></div>
+<div id="modal" class="hidden"><div class="sheet">
+  <h3 id="mTitle"></h3><p id="mText"></p><div class="rows hidden" id="mRows"></div>
+  <div class="stack"><button class="btn" id="mA"></button><button class="btn ghost" id="mB"></button></div>
+</div></div>
+
+<script>
+/*ENGINE-START*/
+// ---------- Puzzle engine ----------
+// A puzzle is defined by a geometry (cells grouped into units that must each
+// contain every digit once). Rows, columns, regions, and optional diagonals
+// are all plain units, so one solver handles every variant.
+
+function rnd(n){ return Math.floor(Math.random()*n); }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=rnd(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function popcount(m){ let c=0; while(m){ m&=m-1; c++; } return c; }
+
+// Standard rectangular boxes: 3x3 for a 9x9 grid, 3 wide by 2 tall for 6x6.
+function boxRegions(N){
+  const bh=N===9?3:2, bw=3, per=N/bw, reg=[];
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++) reg.push(Math.floor(r/bh)*per+Math.floor(c/bw));
+  return reg;
+}
+
+function neighbors(i,N){
+  const r=Math.floor(i/N), c=i%N, out=[];
+  if(r>0) out.push(i-N); if(r<N-1) out.push(i+N);
+  if(c>0) out.push(i-1); if(c<N-1) out.push(i+1);
+  return out;
+}
+
+function regionConnected(reg,g,N){
+  const start=reg.indexOf(g); if(start<0) return false;
+  const seen=new Set([start]), stack=[start];
+  while(stack.length){
+    for(const j of neighbors(stack.pop(),N)) if(reg[j]===g&&!seen.has(j)){ seen.add(j); stack.push(j); }
+  }
+  return seen.size===N;
+}
+
+// Irregular regions: start from boxes and trade border cells between
+// adjacent regions, keeping every region connected and the same size.
+function jigsawRegions(N){
+  const reg=boxRegions(N);
+  let swaps=0;
+  for(let t=0;t<6000&&swaps<45;t++){
+    const a=rnd(N*N), A=reg[a];
+    const others=neighbors(a,N).filter(j=>reg[j]!==A);
+    if(!others.length) continue;
+    const B=reg[others[rnd(others.length)]];
+    const cand=[];
+    for(let j=0;j<N*N;j++){
+      if(reg[j]===B && neighbors(j,N).some(k=>k!==a&&reg[k]===A)) cand.push(j);
+    }
+    if(!cand.length) continue;
+    const b=cand[rnd(cand.length)];
+    reg[a]=B; reg[b]=A;
+    if(regionConnected(reg,A,N)&&regionConnected(reg,B,N)) swaps++;
+    else { reg[a]=A; reg[b]=B; }
+  }
+  return reg;
+}
+
+function buildGeom(variant,reg){
+  const N=variant==='mini'?6:9;
+  reg=reg||boxRegions(N);
+  const units=[];
+  for(let r=0;r<N;r++){ const u=[]; for(let c=0;c<N;c++) u.push(r*N+c); units.push(u); }
+  for(let c=0;c<N;c++){ const u=[]; for(let r=0;r<N;r++) u.push(r*N+c); units.push(u); }
+  const rg=Array.from({length:N},()=>[]);
+  reg.forEach((g,i)=>rg[g].push(i));
+  units.push(...rg);
+  if(variant==='diagonal'){
+    const d1=[], d2=[];
+    for(let k=0;k<N;k++){ d1.push(k*N+k); d2.push(k*N+N-1-k); }
+    units.push(d1,d2);
+  }
+  const cellUnits=Array.from({length:N*N},()=>[]);
+  units.forEach((u,ui)=>u.forEach(i=>cellUnits[i].push(ui)));
+  const peers=cellUnits.map((us,i)=>{
+    const s=new Set(); us.forEach(ui=>units[ui].forEach(j=>{ if(j!==i) s.add(j); })); return s;
+  });
+  return {N,variant,reg,units,cellUnits,peers};
+}
+
+function unitMasks(geom,g){
+  const um=new Int32Array(geom.units.length);
+  for(let i=0;i<g.length;i++) if(g[i]) for(const u of geom.cellUnits[i]) um[u]|=1<<(g[i]-1);
+  return um;
+}
+
+// Backtracking search on the most constrained cell. Counts solutions up to
+// `limit`; `randomize` shuffles digit order to produce varied full grids.
+function solve(geom,grid,limit,randomize,nodeCap){
+  const {N,cellUnits}=geom, full=(1<<N)-1, n=N*N;
+  const g=grid.slice(), um=unitMasks(geom,g);
+  let count=0, nodes=0, first=null, aborted=false;
+  function rec(){
+    if(++nodes>nodeCap){ aborted=true; return true; }
+    let best=-1, bm=0, bc=99;
+    for(let i=0;i<n;i++){
+      if(g[i]) continue;
+      let m=full; for(const u of cellUnits[i]) m&=~um[u];
+      const pc=popcount(m);
+      if(pc===0) return false;
+      if(pc<bc){ bc=pc; best=i; bm=m; if(pc===1) break; }
+    }
+    if(best<0){ count++; if(!first) first=g.slice(); return count>=limit; }
+    const ds=[]; for(let d=0;d<N;d++) if(bm>>d&1) ds.push(d);
+    if(randomize) shuffle(ds);
+    for(const d of ds){
+      const bit=1<<d;
+      g[best]=d+1; for(const u of cellUnits[best]) um[u]|=bit;
+      if(rec()) return true;
+      for(const u of cellUnits[best]) um[u]&=~bit;
+    }
+    g[best]=0;
+    return false;
+  }
+  rec();
+  return {count,first,aborted};
+}
+
+// True when the grid can be finished using only naked and hidden singles.
+function solvableBySingles(geom,grid){
+  const {N,units,cellUnits}=geom, full=(1<<N)-1;
+  const g=grid.slice(), um=unitMasks(geom,g);
+  let left=g.filter(v=>!v).length;
+  const cand=i=>{ let m=full; for(const u of cellUnits[i]) m&=~um[u]; return m; };
+  const put=(i,d)=>{ g[i]=d+1; for(const u of cellUnits[i]) um[u]|=1<<d; left--; };
+  let progress=true;
+  while(left&&progress){
+    progress=false;
+    for(let i=0;i<g.length;i++){
+      if(g[i]) continue;
+      const m=cand(i);
+      if(m===0) return false;
+      if((m&(m-1))===0){ put(i,31-Math.clz32(m)); progress=true; }
+    }
+    for(let ui=0;ui<units.length;ui++){
+      for(let d=0;d<N;d++){
+        if(um[ui]>>d&1) continue;
+        let spot=-1, k=0;
+        for(const i of units[ui]) if(!g[i]&&(cand(i)>>d&1)){ spot=i; if(++k>1) break; }
+        if(k===1){ put(spot,d); progress=true; }
+      }
+    }
+  }
+  return left===0;
+}
+
+// Share of cells left as givens. Easy and Medium puzzles are always
+// solvable with singles; Hard only guarantees a unique solution.
+const CLUE_SHARE={easy:.50,medium:.40,hard:.28};
+
+function generate(variant,diff){
+  for(let attempt=0;attempt<300;attempt++){
+    const reg=variant==='jigsaw'?jigsawRegions(9):null;
+    const geom=buildGeom(variant,reg), n=geom.N*geom.N;
+    const res=solve(geom,new Array(n).fill(0),1,true,20000);
+    if(!res.first) continue;
+    const sol=res.first, g=sol.slice();
+    const target=Math.round(n*CLUE_SHARE[diff]);
+    let left=n;
+    for(const i of shuffle([...Array(n).keys()])){
+      if(left<=target) break;
+      const v=g[i]; g[i]=0;
+      let ok;
+      if(diff==='hard'){ const r=solve(geom,g,2,false,40000); ok=!r.aborted&&r.count===1; }
+      else ok=solvableBySingles(geom,g);
+      if(ok) left--; else g[i]=v;
+    }
+    return {geom,sol,given:g};
+  }
+  throw new Error('generation failed');
+}
+/*ENGINE-END*/
+
+// ---------- Interface ----------
+const $=s=>document.querySelector(s);
+const SAVE_KEY='fern-sudoku-v1', PREF_KEY='fern-sudoku-prefs', LB_KEY='fern-sudoku-best';
+const LB_SIZE=10;
+const NAMES={classic:'Classic',jigsaw:'Jigsaw',diagonal:'Diagonal',mini:'Mini'};
+const DIFFS={easy:'Easy',medium:'Medium',hard:'Hard'};
+const MAX_MISTAKES=3;
+
+let G=null, geom=null, cells=[], notesOn=false, paused=false;
+const pick={variant:'classic',diff:'easy'};
+
+function store(key,val){ try{ localStorage.setItem(key,JSON.stringify(val)); }catch(e){} }
+function load(key){ try{ return JSON.parse(localStorage.getItem(key)); }catch(e){ return null; } }
+function save(){ if(G) store(SAVE_KEY,G); }
+
+function fmt(t){ const m=Math.floor(t/60), s=t%60; return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+
+// ----- Home screen -----
+function refreshHome(){
+  document.querySelectorAll('#variants .chip').forEach(b=>b.classList.toggle('on',b.dataset.v===pick.variant));
+  document.querySelectorAll('#diffs .chip').forEach(b=>b.classList.toggle('on',b.dataset.d===pick.diff));
+  const s=load(SAVE_KEY), c=$('#contBtn');
+  if(s&&!s.done){ c.classList.remove('hidden'); c.textContent='Continue · '+NAMES[s.variant]+' '+DIFFS[s.diff]+' · '+fmt(s.time); }
+  else c.classList.add('hidden');
+}
+function showHome(){ save(); $('#game').classList.add('hidden'); $('#home').classList.remove('hidden'); refreshHome(); }
+
+$('#variants').addEventListener('click',e=>{ const b=e.target.closest('.chip'); if(!b) return; pick.variant=b.dataset.v; store(PREF_KEY,pick); refreshHome(); });
+$('#diffs').addEventListener('click',e=>{ const b=e.target.closest('.chip'); if(!b) return; pick.diff=b.dataset.d; store(PREF_KEY,pick); refreshHome(); });
+$('#newBtn').addEventListener('click',()=>startNew(pick.variant,pick.diff));
+$('#contBtn').addEventListener('click',()=>{ const s=load(SAVE_KEY); if(s) resume(s); });
+
+function startNew(variant,diff){
+  closeModal();
+  $('#loading').classList.remove('hidden');
+  // Yield a frame so the loading sheet paints before generation blocks.
+  setTimeout(()=>{
+    const p=generate(variant,diff), n=p.geom.N*p.geom.N;
+    G={variant,diff,reg:p.geom.reg,sol:p.sol,given:p.given.map(v=>v?1:0),val:p.given.slice(),
+       notes:new Array(n).fill(0),mistakes:0,slips:0,hints:0,time:0,hist:[],sel:-1,done:false};
+    $('#loading').classList.add('hidden');
+    resume(G);
+  },40);
+}
+
+function resume(state){
+  G=state; geom=buildGeom(G.variant,G.reg);
+  paused=false; notesOn=false;
+  $('#home').classList.add('hidden'); $('#game').classList.remove('hidden');
+  $('#paused').classList.add('hidden');
+  $('#title').textContent=NAMES[G.variant];
+  $('#sDiff').textContent=DIFFS[G.diff];
+  buildBoard(); update(); save();
+}
+
+// ----- Board construction -----
+function buildBoard(){
+  const N=geom.N, reg=geom.reg, board=$('#board');
+  board.className='';
+  board.style.gridTemplateColumns=board.style.gridTemplateRows='repeat('+N+',1fr)';
+  board.innerHTML=''; cells=[];
+  for(let i=0;i<N*N;i++){
+    const d=document.createElement('div'); d.className='cell'; d.dataset.i=i;
+    board.appendChild(d); cells.push(d);
+  }
+  // Heavy lines wherever two neighbouring cells belong to different regions.
+  let p='';
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    const i=r*N+c;
+    if(c<N-1&&reg[i]!==reg[i+1]) p+='M'+(c+1)+' '+r+'V'+(r+1);
+    if(r<N-1&&reg[i]!==reg[i+N]) p+='M'+c+' '+(r+1)+'H'+(c+1);
+  }
+  const lines=$('#lines');
+  lines.setAttribute('viewBox','0 0 '+N+' '+N);
+  lines.innerHTML='<path d="'+p+'"/>'+(G.variant==='diagonal'?'<path class="dg" d="M0 0L'+N+' '+N+'M'+N+' 0L0 '+N+'"/>':'');
+  const pad=$('#pad');
+  pad.style.gridTemplateColumns='repeat('+N+',1fr)';
+  pad.innerHTML='';
+  for(let d=1;d<=N;d++){
+    const b=document.createElement('button'); b.className='num'; b.dataset.d=d;
+    b.innerHTML=d+'<small></small>'; pad.appendChild(b);
+  }
+  sizeBoard();
+}
+function sizeBoard(){ if(!geom) return; const w=$('#boardWrap'); w.style.setProperty('--cs',(w.clientWidth/geom.N)+'px'); }
+window.addEventListener('resize',sizeBoard);
+
+// ----- Rendering -----
+function update(){
+  const N=geom.N, sel=G.sel, selVal=sel>=0?G.val[sel]:0;
+  const counts=new Array(N+1).fill(0);
+  for(let i=0;i<cells.length;i++){
+    const v=G.val[i], el=cells[i];
+    if(v&&v===G.sol[i]) counts[v]++;
+    let cls='cell';
+    if(G.given[i]) cls+=' given'; else if(v) cls+=(v===G.sol[i]?' user':' err');
+    if(G.variant==='diagonal'){ const r=Math.floor(i/N), c=i%N; if(r===c||r+c===N-1) cls+=' diag'; }
+    if(sel>=0){
+      if(i===sel) cls+=' sel';
+      else if(selVal&&v===selVal) cls+=' same';
+      else if(geom.peers[sel].has(i)) cls+=' peer';
+    }
+    let html='';
+    if(v) html=String(v);
+    else if(G.notes[i]){
+      html='<div class="notes">';
+      for(let d=1;d<=N;d++) html+='<i'+(d===selVal?' class="hit"':'')+'>'+(G.notes[i]>>(d-1)&1?d:'')+'</i>';
+      html+='</div>';
+    }
+    if(el.className!==cls) el.className=cls;
+    if(el._h!==html){ el.innerHTML=html; el._h=html; }
+  }
+  document.querySelectorAll('#pad .num').forEach(b=>{
+    const left=N-counts[+b.dataset.d];
+    b.classList.toggle('done',left<=0);
+    b.querySelector('small').textContent=left>0?left:'';
+  });
+  $('#sMist').textContent=G.mistakes+'/'+MAX_MISTAKES;
+  $('#sTime').textContent=fmt(G.time);
+  $('#notesBtn').classList.toggle('on',notesOn);
+  $('#notesTag').textContent=notesOn?'ON':'OFF';
+}
+
+// ----- Moves -----
+const locked=i=>G.given[i]||G.val[i]===G.sol[i];
+const busy=()=>!G||G.done||paused;
+
+function record(changes){ G.hist.push(changes); if(G.hist.length>300) G.hist.shift(); }
+
+// Placing a correct digit clears that digit from the notes of every peer.
+function clearPeerNotes(i,d,changes){
+  const bit=1<<(d-1);
+  for(const j of geom.peers[i]) if(G.notes[j]&bit){ changes.push([j,G.val[j],G.notes[j]]); G.notes[j]&=~bit; }
+}
+
+function place(d){
+  const i=G.sel;
+  if(busy()||i<0||locked(i)) return;
+  const changes=[[i,G.val[i],G.notes[i]]];
+  if(notesOn){ G.val[i]=0; G.notes[i]^=1<<(d-1); }
+  else if(G.val[i]===d) G.val[i]=0;
+  else{
+    G.val[i]=d;
+    if(d===G.sol[i]){ G.notes[i]=0; clearPeerNotes(i,d,changes); }
+    else{ G.mistakes++; G.slips=(G.slips||0)+1; }
+  }
+  record(changes); afterMove();
+}
+
+function erase(){
+  const i=G.sel;
+  if(busy()||i<0||locked(i)||(!G.val[i]&&!G.notes[i])) return;
+  record([[i,G.val[i],G.notes[i]]]);
+  G.val[i]=0; G.notes[i]=0; afterMove();
+}
+
+function undo(){
+  if(busy()||!G.hist.length) return;
+  for(const [i,v,n] of G.hist.pop()){ G.val[i]=v; G.notes[i]=n; }
+  afterMove();
+}
+
+function hint(){
+  if(busy()) return;
+  let i=G.sel;
+  if(i<0||locked(i)){
+    const open=[]; for(let j=0;j<G.val.length;j++) if(!locked(j)) open.push(j);
+    if(!open.length) return;
+    i=open[rnd(open.length)];
+  }
+  const changes=[[i,G.val[i],G.notes[i]]];
+  G.val[i]=G.sol[i]; G.notes[i]=0; clearPeerNotes(i,G.sol[i],changes);
+  G.hints=(G.hints||0)+1;
+  G.sel=i; record(changes); afterMove();
+}
+
+function afterMove(){
+  update();
+  if(G.val.every((v,i)=>v===G.sol[i])){ win(); return; }
+  save();
+  if(G.mistakes>=MAX_MISTAKES){
+    openModal('Three mistakes','Take a breath. Keep going with a clean slate, or start a fresh puzzle.',
+      'Keep going',()=>{ G.mistakes=0; closeModal(); update(); save(); },
+      'New puzzle',()=>startNew(G.variant,G.diff));
+  }
+}
+
+// ----- Leaderboard -----
+// Best times are kept per style and difficulty, on this device only.
+// Each entry records time, total wrong entries, hints used, and date.
+function lbAll(){ return load(LB_KEY)||{}; }
+function lbAdd(variant,diff,entry){
+  const all=lbAll(), key=variant+'-'+diff;
+  const list=(all[key]||[]).concat([entry]).sort((a,b)=>a.t-b.t).slice(0,LB_SIZE);
+  all[key]=list; store(LB_KEY,all);
+  return list.indexOf(entry);
+}
+function lbHtml(variant,diff,mark,limit){
+  const list=(lbAll()[variant+'-'+diff]||[]).slice(0,limit||LB_SIZE);
+  if(!list.length) return '<div class="empty">No solved puzzles yet.</div>';
+  return list.map((e,k)=>{
+    const extra=[]; if(e.m) extra.push(e.m+(e.m===1?' mistake':' mistakes')); if(e.h) extra.push(e.h+(e.h===1?' hint':' hints'));
+    const date=new Date(e.d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    return '<div class="row'+(k===mark?' new':'')+'"><span class="rk">'+(k+1)+'</span><span class="tm">'+fmt(e.t)+
+      (extra.length?'<small>'+extra.join(', ')+'</small>':'')+'</span><span class="dt">'+date+'</span></div>';
+  }).join('');
+}
+const lbPick={variant:'classic',diff:'easy'};
+function refreshScores(){
+  $('#lbVariants').innerHTML=Object.keys(NAMES).map(v=>'<button class="chip'+(v===lbPick.variant?' on':'')+'" data-v="'+v+'"><b>'+NAMES[v]+'</b></button>').join('');
+  $('#lbDiffs').innerHTML=Object.keys(DIFFS).map(d=>'<button class="chip'+(d===lbPick.diff?' on':'')+'" data-d="'+d+'"><b>'+DIFFS[d]+'</b></button>').join('');
+  $('#lbRows').innerHTML=lbHtml(lbPick.variant,lbPick.diff,-1);
+}
+$('#scoresBtn').addEventListener('click',()=>{
+  lbPick.variant=pick.variant; lbPick.diff=pick.diff;
+  $('#home').classList.add('hidden'); $('#scores').classList.remove('hidden'); refreshScores();
+});
+$('#scoresBack').addEventListener('click',()=>{ $('#scores').classList.add('hidden'); $('#home').classList.remove('hidden'); });
+$('#lbVariants').addEventListener('click',e=>{ const b=e.target.closest('.chip'); if(b){ lbPick.variant=b.dataset.v; refreshScores(); } });
+$('#lbDiffs').addEventListener('click',e=>{ const b=e.target.closest('.chip'); if(b){ lbPick.diff=b.dataset.d; refreshScores(); } });
+
+function win(){
+  G.done=true; G.sel=-1; update(); save();
+  const rank=lbAdd(G.variant,G.diff,{t:G.time,m:G.slips||0,h:G.hints||0,d:Date.now()});
+  const N=geom.N;
+  cells.forEach((el,i)=>{ el.style.animationDelay=((Math.floor(i/N)+i%N)*35)+'ms'; });
+  $('#board').classList.add('win');
+  setTimeout(()=>{
+    openModal(rank===0?'New best time':'Solved',NAMES[G.variant]+' · '+DIFFS[G.diff]+' in '+fmt(G.time)+'.',
+      'New puzzle',()=>startNew(G.variant,G.diff),'Home',()=>{ closeModal(); showHome(); });
+    const rows=$('#mRows'); rows.innerHTML=lbHtml(G.variant,G.diff,rank,5); rows.classList.remove('hidden');
+  },1100);
+}
+
+// ----- Modal -----
+function openModal(title,text,a,fa,b,fb){
+  $('#mTitle').textContent=title; $('#mText').textContent=text; $('#mRows').classList.add('hidden');
+  $('#mA').textContent=a; $('#mA').onclick=fa;
+  $('#mB').textContent=b; $('#mB').onclick=fb;
+  $('#modal').classList.remove('hidden');
+}
+function closeModal(){ $('#modal').classList.add('hidden'); }
+
+// ----- Input wiring -----
+$('#board').addEventListener('click',e=>{
+  const c=e.target.closest('.cell'); if(!c||busy()) return;
+  G.sel=+c.dataset.i; update();
+});
+$('#pad').addEventListener('click',e=>{ const b=e.target.closest('.num'); if(b) place(+b.dataset.d); });
+$('#undoBtn').addEventListener('click',undo);
+$('#eraseBtn').addEventListener('click',erase);
+$('#hintBtn').addEventListener('click',hint);
+$('#notesBtn').addEventListener('click',()=>{ notesOn=!notesOn; update(); });
+$('#backBtn').addEventListener('click',showHome);
+$('#againBtn').addEventListener('click',()=>{
+  if(G.done){ startNew(G.variant,G.diff); return; }
+  openModal('New puzzle?','The current puzzle will be discarded.','New puzzle',()=>startNew(G.variant,G.diff),'Cancel',closeModal);
+});
+function setPaused(p){ if(!G||G.done) return; paused=p; $('#paused').classList.toggle('hidden',!p); }
+$('#pauseBtn').addEventListener('click',()=>setPaused(!paused));
+$('#paused').addEventListener('click',()=>setPaused(false));
+
+document.addEventListener('keydown',e=>{
+  if(busy()||$('#game').classList.contains('hidden')||!$('#modal').classList.contains('hidden')) return;
+  const N=geom.N, k=e.key;
+  if(k>='1'&&k<=String(N)) place(+k);
+  else if(k==='Backspace'||k==='Delete') erase();
+  else if(k==='n'||k==='N'){ notesOn=!notesOn; update(); }
+  else if(k==='z'||k==='Z') undo();
+  else if(k.startsWith('Arrow')){
+    let i=G.sel<0?0:G.sel, r=Math.floor(i/N), c=i%N;
+    if(k==='ArrowUp') r=(r+N-1)%N; if(k==='ArrowDown') r=(r+1)%N;
+    if(k==='ArrowLeft') c=(c+N-1)%N; if(k==='ArrowRight') c=(c+1)%N;
+    G.sel=r*N+c; update(); e.preventDefault();
+  }
+});
+
+// ----- Clock -----
+setInterval(()=>{
+  if(busy()||document.hidden||$('#game').classList.contains('hidden')) return;
+  G.time++; $('#sTime').textContent=fmt(G.time);
+  if(G.time%5===0) save();
+},1000);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) save(); });
+
+// ----- Start -----
+const prefs=load(PREF_KEY);
+if(prefs&&NAMES[prefs.variant]&&DIFFS[prefs.diff]){ pick.variant=prefs.variant; pick.diff=prefs.diff; }
+refreshHome();
+</script>
+</body>
+</html>
